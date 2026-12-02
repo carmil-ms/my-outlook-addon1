@@ -2,7 +2,7 @@
 
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { buildDeepLink, getMessageLink, copyLink } = require("../message-link.js");
+const { buildDeepLink, getMessageLink, getMessageContent, copyLink } = require("../message-link.js");
 
 test("uses the requested endpoint and encodes the complete Message-ID including brackets", () => {
   const id = "<OSLP153MB12477040DEBF02EBA3C441C9E47AA@OSLP153MB1247.APCP153.PROD.OUTLOOK.COM>";
@@ -41,6 +41,112 @@ test("requires a selected message and re-reads the current item", () => {
   office.context.mailbox.item.itemType = "appointment";
   assert.throws(() => getMessageLink(office), /single email/);
   assert.throws(() => getMessageLink(null), /single email/);
+});
+
+function createOffice(overrides = {}) {
+  return {
+    MailboxEnums: { ItemType: { Message: "message" } },
+    context: {
+      mailbox: {
+        item: {
+          itemType: "message",
+          internetMessageId: "<message@example.test>",
+          dateTimeCreated: new Date("2026-12-02T18:30:00Z"),
+          from: { displayName: "Alice", emailAddress: "alice@example.test" },
+          subject: "Project update",
+          ...overrides
+        }
+      }
+    }
+  };
+}
+
+test("offers bare, HTML and Markdown versions of the same message link", () => {
+  const office = createOffice();
+  const url = buildDeepLink("<message@example.test>");
+  const label = "2026-12-02 - Alice - Project update";
+  assert.deepEqual(getMessageContent(office, "bare"), { url, text: url });
+  assert.deepEqual(getMessageContent(office, "html"), {
+    url, text: `<a href="${url}" target="_blank">${label}</a>`
+  });
+  assert.deepEqual(getMessageContent(office, "markdown"), {
+    url, text: `[${label}](${url})`
+  });
+});
+
+test("falls back to the sender email address when the display name is missing or sanitizes to empty", () => {
+  for (const displayName of [undefined, "", "   ", "<>&[]"]) {
+    const office = createOffice({
+      from: { displayName, emailAddress: "alice@example.test" },
+      subject: ""
+    });
+    assert.ok(getMessageContent(office, "markdown").text.startsWith("[2026-12-02 - alice@example.test]("));
+  }
+});
+
+test("removes markup delimiters and normalizes whitespace in both sender and subject", () => {
+  const office = createOffice({
+    from: { displayName: "<Alice> & [Bob]", emailAddress: "alice@example.test" },
+    subject: "\"Plan\" *draft*_(Q4)! \\\n"
+  });
+  const url = buildDeepLink("<message@example.test>");
+  assert.equal(getMessageContent(office, "html").text,
+    `<a href="${url}" target="_blank">2026-12-02 - Alice Bob - Plan draftQ4</a>`);
+  assert.equal(getMessageContent(office, "markdown").text,
+    `[2026-12-02 - Alice Bob - Plan draftQ4](${url})`);
+});
+
+test("caps the complete label at 50 characters at the boundary without adding an ellipsis", () => {
+  const prefix = "2026-12-02 - Alice - ";
+  for (const length of [49, 50, 51]) {
+    const office = createOffice({ subject: "x".repeat(length - prefix.length) });
+    const text = getMessageContent(office, "markdown").text;
+    const label = text.slice(1, text.indexOf("]("));
+    assert.equal(label, prefix + "x".repeat(Math.min(length, 50) - prefix.length));
+  }
+});
+
+test("preserves Unicode names and truncates without splitting surrogate pairs", () => {
+  const office = createOffice({
+    from: { displayName: "\u674e", emailAddress: "sender@example.test" },
+    subject: "\u{1F600}".repeat(60)
+  });
+  const text = getMessageContent(office, "markdown").text;
+  const label = text.slice(1, text.indexOf("]("));
+  assert.ok(label.startsWith("2026-12-02 - \u674e - "));
+  assert.equal(Array.from(label).length, 50);
+  assert.ok(label.endsWith("\u{1F600}"));
+  assert.equal(label.isWellFormed(), true);
+});
+
+test("formats the message date in UTC rather than the browser timezone", () => {
+  const office = createOffice({ dateTimeCreated: new Date("2026-12-03T00:30:00+02:00") });
+  assert.ok(getMessageContent(office, "markdown").text.startsWith("[2026-12-02 - "));
+});
+
+test("keeps the bare link available when labeled-format metadata is unavailable", () => {
+  for (const overrides of [
+    { dateTimeCreated: null },
+    { dateTimeCreated: new Date("invalid") },
+    { from: null },
+    { from: { displayName: "", emailAddress: "" } }
+  ]) {
+    const office = createOffice(overrides);
+    assert.equal(getMessageContent(office, "bare").text, buildDeepLink("<message@example.test>"));
+    for (const format of ["html", "markdown"]) {
+      assert.throws(() => getMessageContent(office, format), /Copy the bare link instead/);
+    }
+  }
+  assert.throws(() => getMessageContent(createOffice(), "unknown"), /Unknown copy format/);
+});
+
+test("encodes Message-ID punctuation that could close a Markdown destination", () => {
+  const id = "<a(b)'*!@example.test>";
+  const office = createOffice({ internetMessageId: id });
+  const { url, text } = getMessageContent(office, "markdown");
+  assert.doesNotMatch(url, /[!'()*]/);
+  assert.equal(new URL(url).searchParams.get("InternetMessageID"), id);
+  assert.equal(text, `[2026-12-02 - Alice - Project update](${url})`);
 });
 
 function createField() {

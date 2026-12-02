@@ -11,18 +11,18 @@ main { max-width: 440px; margin: auto; padding: 24px; }
 h1 { font-size: 23px; line-height: 1.25; margin-bottom: 12px; }
 p { color: #505050; }
 label { display: block; font-weight: 600; margin-bottom: 6px; }
-textarea {
+textarea, select {
   box-sizing: border-box;
   width: 100%;
   padding: 10px;
   border: 1px solid #8a8886;
   border-radius: 6px;
-  font: 12px/1.5 Consolas, monospace;
+  font: inherit;
   color: inherit;
   background: inherit;
-  resize: vertical;
-  overflow-wrap: anywhere;
 }
+textarea { font: 12px/1.5 Consolas, monospace; resize: vertical; overflow-wrap: anywhere; }
+select { margin-bottom: 14px; }
 button {
   display: block;
   width: 100%;

@@ -12,6 +12,30 @@ https://outlook.office365.com/mail/deeplink?InternetMessageID=%3Cmessage%40examp
 Encoding `@` as `%40` is equivalent to leaving it unescaped. The decoded
 `InternetMessageID` includes `<` and `>`.
 
+## Copy formats
+
+The pane's **Copy as** selector offers three versions:
+
+- **Bare link**: the Outlook deep-link URL.
+- **HTML `<a>` tag**: `<a href="URL" target="_blank">TEXT</a>`.
+- **Markdown link**: `[TEXT](URL)`.
+
+Opening the pane still attempts to copy the bare link automatically. Selecting
+another format updates the preview; click **Copy HTML** or **Copy Markdown** to
+copy that source text. The **Open in Outlook** action always uses the bare URL.
+
+HTML and Markdown link text is `yyyy-MM-dd - Sender - Subject`, capped at 50
+Unicode code points without an added ellipsis. The date comes from Outlook's
+`dateTimeCreated` in UTC. The sender uses the From display name, falling back to
+the From email address if the name is empty after sanitizing. HTML/Markdown
+delimiters are removed from the label, and whitespace is normalized. An empty
+subject is omitted. If date or sender metadata is unavailable, the pane shows
+an error for labeled formats; the bare link remains available.
+
+HTML and Markdown are copied as literal source, not a rendered rich-text
+clipboard entry. Message-ID punctuation is URL-encoded so the same URL is safe
+inside either format.
+
 ## GitHub Pages hosting
 
 `manifest.xml` targets the intended GitHub Pages site for
@@ -34,6 +58,68 @@ still apply.
 
 For local development, sideload `manifest.local.xml` instead of `manifest.xml`.
 
+### IIS Express HTTPS (port 44300)
+
+The local manifest targets `https://localhost:44300`. The IIS Express test
+artifacts are in `tests\iisexpress\`: `iisexpress.config` and
+`Start-IISExpress.ps1`. The configuration is derived from the installed IIS
+Express template and uses a static-file application pool for the
+`OutlookMessageLink` site. The launcher resolves both the config and output
+directory relative to itself, so it can be called from any working directory.
+The config remains excluded from Git as a local test artifact. The launcher does
+not change the default IIS Express configuration.
+
+```powershell
+Set-Location '<path-to-addon>\output'
+& '.\tests\iisexpress\Start-IISExpress.ps1'
+```
+
+Keep that process running while using the add-in. The earlier HTTP site on port
+3000 can remain unchanged. IIS Express uses the existing development certificate
+binding for port 44300; this configuration does not install or trust certificates.
+
+Open <https://localhost:44300/taskpane.html> in Edge and confirm it loads without
+a certificate warning. If necessary, inspect the IIS Express localhost development
+certificate and explicitly trust its public certificate for your Windows account.
+Then remove and reinstall the custom Outlook add-in using `manifest.local.xml`.
+The manifest version is incremented so the local endpoint change is identifiable.
+The hosted manifest and GitHub deployment are unchanged.
+
+#### Repairing the diagnosed certificate-key failure
+
+If certificate tools report `Keyset does not exist` for the certificate bound
+to port 44300, `tests\iisexpress\Repair-LocalHttps.ps1` can replace that broken
+binding. Run it explicitly from an elevated PowerShell window; it is never
+called automatically by the launcher.
+
+```powershell
+& '.\tests\iisexpress\Repair-LocalHttps.ps1'
+```
+
+The repair checks the expected old certificate thumbprint before changing
+anything, creates a non-exportable localhost server key in `LocalMachine\My`,
+and updates only the existing port 44300 binding. It preserves the old
+certificate and other ports. Its log is written to
+`$env:TEMP\Repair-LocalHttps.log`; the public `localhost.cer` file is written
+alongside the script. No private key is exported.
+
+Then, in PowerShell running as the Windows user who uses Edge and Outlook:
+
+```powershell
+Import-Certificate -FilePath '.\tests\iisexpress\localhost.cer' -CertStoreLocation 'Cert:\CurrentUser\Root'
+```
+
+Only trust the public certificate after confirming that its thumbprint matches
+the new port 44300 binding. A successful HTTPS request without bypassing
+certificate validation is required before testing the add-in in Outlook.
+
+### Optional bundled Node server (port 3000)
+
+The bundled Node server still uses port 3000. Before using it instead of IIS
+Express, change every `https://localhost:44300` URL in `manifest.local.xml` to
+`https://localhost:3000` and reinstall that manifest. The Node server does not
+use `tests\iisexpress\iisexpress.config`.
+
 Requires Node.js 22+ and PowerShell 7 (`pwsh`) on Windows. No npm dependencies,
 account credentials, Graph permissions, or build tool downloads are required.
 
@@ -47,7 +133,7 @@ Keep the server running while using the add-in. It listens only on loopback,
 serves an allowlist of add-in files, and does not log or store message data.
 Office.js loads from Microsoft's CDN.
 
-### Trust the local HTTPS certificate
+### Trust the Node server's local HTTPS certificate
 
 The server creates a short-lived localhost certificate and keeps its private
 key **only in memory**. The public certificate is saved as `localhost.cer`

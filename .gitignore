@@ -1,8 +1,11 @@
 node_modules/
+.agents/
 .npm-cache/
 .env
 .env.*
 localhost.cer
+iisexpress.config*
+tests/iisexpress/*.log
 *.key
 *.pem
 *.pfx

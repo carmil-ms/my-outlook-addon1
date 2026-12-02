@@ -15,11 +15,18 @@
       <h1>A direct link to your email</h1>
       <p>Open this message in Outlook from anywhere you keep your links.</p>
       <p id="status" role="status" aria-live="polite">Connecting to Outlook...</p>
-      <label for="message-link">Message link</label>
+      <label for="copy-format">Copy as</label>
+      <select id="copy-format" disabled>
+        <option value="bare">Bare link</option>
+        <option value="html">HTML &lt;a&gt; tag</option>
+        <option value="markdown">Markdown link</option>
+      </select>
+      <label for="message-link">Text to copy</label>
       <textarea id="message-link" rows="5" readonly spellcheck="false"
                 placeholder="Your message link will appear here."></textarea>
       <button id="copy" type="button" disabled>Copy link</button>
       <a id="open" target="_blank" rel="noopener noreferrer" hidden>Open in Outlook</a>
+      <p class="note">HTML and Markdown are copied as source text. Their link text uses the email date, sender, and subject, up to 50 characters.</p>
       <p class="note">The link only works for someone with access to this message in the signed-in mailbox. It does not share the email.</p>
     </main>
   </body>
