@@ -1,0 +1,14 @@
+{
+  "name": "outlook-message-link",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Copy a deep link to the current Outlook message.",
+  "scripts": {
+    "start": "node server.js",
+    "build": "node scripts/generate-icons.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
